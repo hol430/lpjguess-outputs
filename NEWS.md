@@ -1,3 +1,9 @@
+# Unreleased
+
+# lpjguessOutput 1.2.0 (2026-12-16)
+
+- Improved performance of plotting large datasets, especially in shiny/plotly
+
 # lpjguessOutput 1.1.0 (2026-11-05)
 
 - Added `read_runner()`, `plot_runner()`, and `runner_shiny()` for working with
