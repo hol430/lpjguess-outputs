@@ -2,22 +2,17 @@
 # Get the variables (ie data columns) which are present in all outputs in the
 # data table.
 .get_common_vars <- function(dt) {
-    outputs <- unique(dt$output)
-
-    cols <- unique(dt$variable)
-
-    # Filter down to only those columns that are present in all outputs.
-    cols <- cols[sapply(cols, function(col) {
-        all(sapply(outputs, function(out) {
-            col %in% unique(dt[output == out]$variable)
-        }))
-    })]
+    pairs <- unique(dt[, .(output, variable)])
+    outputs <- unique(pairs$output)
+    cols <- unique(pairs$variable)
+    counts <- tabulate(match(pairs$variable, cols), nbins = length(cols))
+    cols <- cols[counts == length(outputs)]
 
     if (length(cols) == 0) {
         stop("Cannot decide which column to plot: no columns are present in ",
              "all outputs. Per-output columns: ",
              paste(sapply(outputs, function(out) {
-                 paste0(out, ": ", paste(unique(dt[output == out]$variable),
+                 paste0(out, ": ", paste(pairs[output == out]$variable,
                                          collapse = ", "))
              }), collapse = "; "))
     }
@@ -226,12 +221,58 @@
          pairs = pairs)
 }
 
-.plot <- function(dt, vars, common_yaxis, facet, colour) {
+.check_max_points <- function(max_points) {
+    if (!is.numeric(max_points) || length(max_points) != 1L ||
+        is.na(max_points) || max_points < 1) {
+        stop("max_points must be a positive number or Inf.", call. = FALSE)
+    }
+}
+
+# .plot_series is numbered in order of first appearance. Index each line
+# once in the same time order as geom_line, even for interleaved patches.
+.series_rows <- function(dt) {
+    dt[, list(rows = list(.I[order(Date)])), keyby = ".plot_series"]$rows
+}
+
+# Keep actual observations, including both sides of gaps. Even a very small
+# point budget must not drop a line, hide a spike or join across missing data.
+.line_positions <- function(values, budget) {
+    n <- length(values)
+    if (n <= budget) return(seq_len(n))
+    bins <- max(1L, floor((budget - 2L) / 2L))
+    width <- ceiling(n / bins)
+    points <- data.table::data.table(value = values)
+    extremes <- points[, list(position = .I[c(which.min(value), which.max(value))]),
+                       by = .(bin = (seq_len(n) - 1L) %/% width)]$position
+    keep <- c(1L, extremes, n)
+    if (anyNA(values)) {
+        missing <- is.na(values)
+        edges <- which(missing[-1L] != missing[-n])
+        keep <- c(keep, edges, edges + 1L)
+    }
+    sort(unique(keep))
+}
+
+.plot_overview <- function(dt, max_points) {
+    lines <- .series_rows(dt)
+    budget <- if (nrow(dt) <= max_points) Inf else max(4L, floor(max_points / length(lines)))
+    overview <- lapply(lines, function(rows) .line_positions(dt$value[rows], budget))
+    list(lines = lines, overview = overview, budget = budget)
+}
+
+.thin_plot_data <- function(dt, max_points) {
+    selection <- .plot_overview(dt, max_points)
+    keep <- Map(`[`, selection$lines, selection$overview)
+    dt[sort(unlist(keep, use.names = FALSE))]
+}
+
+.plot <- function(dt, vars, common_yaxis, facet, colour, max_points = Inf) {
+    available <- unique(dt$variable)
     if (is.null(vars)) {
         vars <- .get_common_vars(dt)
     } else {
         # Check that all specified columns exist in the data.
-        missing_vars <- setdiff(vars, unique(dt$variable))
+        missing_vars <- setdiff(vars, available)
         if (length(missing_vars) > 0) {
             stop("The following columns are not present in the data: ",
                  paste(missing_vars, collapse = ", "))
@@ -241,13 +282,22 @@
     layer_labels <- if ("layer" %in% c(facet, colour))
         .get_soil_layer_labels(dt) else NULL
 
-    # Extract subset of table which contains only variable == columns.
-    dt <- dt[variable %in% vars]
+    # Give the plot its own column list before adding .plot_series. When
+    # every variable is selected we can share the read-only column vectors
+    # with the Shiny cache instead of copying every row.
+    dt <- if (all(available %in% vars)) {
+        data.table::setDT(lapply(dt, identity))
+    } else {
+        dt[variable %in% vars]
+    }
     label_maps <- .get_plot_label_maps(dt, facet, colour)
     series_cols <- intersect(c("run_id", "repo", "site", "output", "variable", "Lon",
                                "Lat", "stand", "patch", "pft", "indiv",
                                "layer"), names(dt))
     dt[, .plot_series := .GRP, by = series_cols]
+    if (nrow(dt) > max_points) {
+        dt <- .thin_plot_data(dt, max_points)
+    }
 
     .facet_label <- function(labels) {
         if (all(c("output", "variable") %in% names(labels))) {
@@ -316,8 +366,9 @@
     plt
 }
 
-.factors <- c("column", "site", "output", "repo", "patch", "stand", "pft", "indiv",
-              "layer")
+.factors <- c("column", "site", "output", "repo", "patch", "stand", "pft",
+              "indiv", "layer")
+
 .sanitise_factor <- function(factor, allow_multiple = FALSE) {
     res <- match.arg(factor, .factors, several.ok = allow_multiple)
 
@@ -341,6 +392,11 @@
 #'
 #' Valid factors are: "column", "site", "output", "repo" (source directory),
 #' "patch", "stand", "pft", "indiv", "layer".
+#' @param max_points Approximate total point budget for a faster plot. Defaults
+#'   to `Inf` (all observations). Each line keeps its endpoints, local minima
+#'   and maxima in consecutive groups of observations, and missing-value gaps.
+#'   These can exceed the budget. With a finite budget, the returned plot's
+#'   data contains only the retained observations.
 #'
 #' @return a ggplot2 object.
 #' @seealso [read_dave()], `vignette("plotting-dave")`
@@ -352,9 +408,11 @@ plot_dave <- function(repos,
                       columns = NULL,
                       common_yaxis = length(outputs) > 1,
                       facet = c("site", "output"),
-                      colour = "column") {
+                      colour = "column",
+                      max_points = Inf) {
+    .check_max_points(max_points)
     data <- read_dave(repos, outputs, sites)
     colour <- .sanitise_factor(colour)
     facet <- .sanitise_factor(facet, allow_multiple = TRUE)
-    .plot(data, columns, common_yaxis, facet, colour)
+    .plot(data, columns, common_yaxis, facet, colour, max_points)
 }

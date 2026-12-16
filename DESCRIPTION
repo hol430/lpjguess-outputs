@@ -9,7 +9,9 @@ License: GPL-3
 Encoding: UTF-8
 Imports:
     data.table,
-    ggplot2
+    ggplot2,
+    methods,
+    stats
 Suggests:
     htmltools,
     lpjguessRunner (>= 0.9.0),

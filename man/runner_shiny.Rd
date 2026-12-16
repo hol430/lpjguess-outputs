@@ -8,7 +8,8 @@ runner_shiny(
   x = NULL,
   stale_threshold_secs = 10,
   refresh_interval = 5000,
-  launch.browser = interactive()
+  launch.browser = interactive(),
+  max_points = 120000
 )
 }
 \arguments{
@@ -26,6 +27,12 @@ clicked. Unchanged files are not reread on each check.}
 
 \item{launch.browser}{Whether to open the app in the default browser.
 Defaults to \code{interactive()}.}
+
+\item{max_points}{Approximate total number of observations for the interactive
+overview. Long lines retain endpoints, local minima, maxima and gaps.
+Zooming loads more detail for the visible dates. Use \code{Inf} to display all
+observations immediately. Static plots, CSV and generated code always
+use all selected observations.}
 }
 \value{
 A \code{shiny.appobj}; print it to launch the explorer.

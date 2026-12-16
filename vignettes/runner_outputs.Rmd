@@ -166,6 +166,17 @@ shared by every selected file. Supply `columns` explicitly to compare different
 variables in heterogeneous files. The default panels show instruction file,
 output, and column, with colour distinguishing simulations.
 
+For a quick preview of long time series, set an approximate point budget.
+Each line keeps its endpoints, the minimum and maximum in consecutive groups
+of observations, and gaps where values are missing.
+
+```{r fast-preview}
+plot_runner(directory, "dave_lai", max_points = 120000)
+```
+
+The resulting ggplot contains only the retained observations. Omit
+`max_points` for the full plot. Both modes read the selected files in full.
+
 ## Freshness and unavailable files
 
 Freshness is computed independently for every simulation/instruction-file job.
@@ -194,6 +205,12 @@ runner_shiny()  # Choose an output directory in the app
 ```
 
 The explorer requires the `shiny` and `plotly` packages.
+
+The initial overview targets 120,000 observations across all lines. Zoom in
+to load more detail from the data already in R. Use
+`runner_shiny(directory, max_points = Inf)` to send every observation to the
+browser at once. PNG, PDF, CSV and the generated R code always use the full
+selection, regardless of zoom or point budget.
 
 Plot controls match `plot_runner()`. Hover for details, zoom, and select legend
 entries; download the static plot as PNG/PDF or plotted data as CSV. **R code**

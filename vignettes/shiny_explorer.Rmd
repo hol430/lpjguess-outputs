@@ -84,6 +84,12 @@ Initially, columns common to every selected file are selected; when outputs
 have disjoint columns, all columns are selected explicitly. Metadata labels,
 units, and soil depth labels use the same plotting code as `plot_dave()`.
 
+For large selections the overview targets 120,000 observations across all
+lines, retaining endpoints, local minima and maxima, and missing-value gaps.
+Zoom in to see more of the original observations. You can set `max_points`
+when launching `dave_shiny()` or use `max_points = Inf` for full detail
+immediately. Downloads and the generated R call use all selected observations.
+
 ## Inspect and export results
 
 Preview the plotted data in **Data preview**, inspect output file statuses in

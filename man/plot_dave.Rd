@@ -11,7 +11,8 @@ plot_dave(
   columns = NULL,
   common_yaxis = length(outputs) > 1,
   facet = c("site", "output"),
-  colour = "column"
+  colour = "column",
+  max_points = Inf
 )
 }
 \arguments{
@@ -32,6 +33,12 @@ to all requested outputs are plotted.}
 
 Valid factors are: "column", "site", "output", "repo" (source directory),
 "patch", "stand", "pft", "indiv", "layer".}
+
+\item{max_points}{Approximate total point budget for a faster plot. Defaults
+to \code{Inf} (all observations). Each line keeps its endpoints, local minima
+and maxima in consecutive groups of observations, and missing-value gaps.
+These can exceed the budget. With a finite budget, the returned plot's
+data contains only the retained observations.}
 }
 \value{
 a ggplot2 object.

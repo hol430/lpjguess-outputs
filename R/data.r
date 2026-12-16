@@ -34,6 +34,10 @@
                     "patch", "pft", "indiv", "layer", "depth_top",
                     "depth_bottom")
 
+# Column names and list shorthand evaluated inside data.table and ggplot2.
+utils::globalVariables(c(".", ".plot_series", "Date", "Day", "Year", "timestep",
+                         "depth_top", "depth_bottom", "layer", "output", "variable", "value"))
+
 .calc_date <- function(dt) {
     cols <- names(dt)
     # Multiple layers, patches, or individuals can share one timestamp.
@@ -42,22 +46,19 @@
         dates[, Date := as.POSIXct(paste(Year, Day + 1, timestep),
                                   format = "%Y %j %H")]
         dt[, Date := dates[dt, on = .(Year, Day, timestep), Date]]
-        dt$Year <- NULL
-        dt$Day <- NULL
-        dt$timestep <- NULL
+        dt[, c("Year", "Day", "timestep") := NULL]
     } else if ("Year" %in% cols && "Day" %in% cols) {
         dates <- unique(dt[, .(Year, Day)])
         dates[, Date := as.POSIXct(paste(Year, Day + 1),
                                   format = "%Y %j")]
         dt[, Date := dates[dt, on = .(Year, Day), Date]]
-        dt$Year <- NULL
-        dt$Day <- NULL
+        dt[, c("Year", "Day") := NULL]
     } else if ("Year" %in% cols) {
         dates <- unique(dt[, .(Year)])
         dates[, Date := as.POSIXct(paste0(Year, "-12-31"),
                                   format = "%Y-%m-%d")]
         dt[, Date := dates[dt, on = "Year", Date]]
-        dt$Year <- NULL
+        dt[, Year := NULL]
     } else {
         stop("Cannot calculate date from columns: ",
              paste(cols, collapse = ", "))
@@ -83,9 +84,7 @@
 .read_dave_single <- function(repo, output, site) {
     out_file <- .get_out_file(repo, output, site)
     dt <- .long_output(data.table::fread(out_file))
-    dt$repo <- repo
-    dt$output <- output
-    dt$site <- site
+    dt[, `:=`(repo = repo, output = output, site = site)]
 
     return(dt)
 }
@@ -100,17 +99,14 @@
 #'   `variable` and `value` columns plus the available site, time, and
 #'   dimension columns.
 #' @seealso [plot_dave()], `vignette("plotting-dave")`
-#' @importFrom data.table :=
+#' @importFrom data.table := .I .GRP
 #' @export
 read_dave <- function(repos, outputs, sites) {
     repos <- vapply(repos, .sanitise_repo, character(1))
     outputs <- vapply(outputs, .sanitise_output, character(1))
-    data <- data.table::rbindlist(lapply(repos, function(repo) {
-        data.table::rbindlist(lapply(outputs, function(output) {
-            data.table::rbindlist(lapply(sites, function(site) {
-                .read_dave_single(repo, output, site)
-            }), use.names = TRUE, fill = TRUE)
-        }), use.names = TRUE, fill = TRUE)
-    }), use.names = TRUE, fill = TRUE)
-    return(data)
+    files <- expand.grid(site = sites, output = outputs, repo = repos,
+                         stringsAsFactors = FALSE, KEEP.OUT.ATTRS = FALSE)
+    tables <- Map(.read_dave_single, files$repo, files$output, files$site)
+    if (length(tables) == 1L) return(tables[[1L]])
+    data.table::rbindlist(tables, use.names = TRUE, fill = TRUE)
 }

@@ -6,6 +6,9 @@
 \usage{
 get_display_name(filename)
 }
+\arguments{
+\item{filename}{Character scalar filename or path.}
+}
 \description{
 Get a human-readable description for an output, suitable for display in a UI.
 }

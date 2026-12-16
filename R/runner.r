@@ -227,25 +227,34 @@ runner_parameters <- function(x) {
 }
 
 .runner_read_files <- function(files, runs) {
-    parameter_values <- .runner_parameter_values(runs)
     tables <- lapply(seq_len(nrow(files)), function(i) {
         file <- files[i, , drop = FALSE]
         class(file) <- c("lpjguess_outputs", "data.frame")
         raw <- lpjguessRunner::read_output(file, file$file, combine = FALSE, id_cols = FALSE)[[1L]]
         if (!nrow(raw)) stop("Selected output file contains no data rows: ", file$path, call. = FALSE)
-        dt <- .runner_long_output(data.table::as.data.table(raw))
-        for (column in c("run_id", "simulation", "instruction_file", "base_ins", "ins_file", "simulation_key", "output")) {
-            dt[[column]] <- rep(file[[column]], nrow(dt))
-        }
-        dt$output_file <- rep(file$file, nrow(dt))
-        dt$output_path <- rep(file$path, nrow(dt))
-        row <- match(file$run_id, parameter_values$run_id)
-        for (column in setdiff(names(parameter_values), "run_id")) {
-            dt[[column]] <- rep(parameter_values[[column]][row], nrow(dt))
-        }
-        dt
+        data.table::setDT(raw)
+        .runner_long_output(raw)
     })
-    data.table::rbindlist(tables, use.names = TRUE, fill = TRUE)
+
+    # Bind measurements first, so the repeated paths and parameters only
+    # need to be allocated once, even for multi-million-row files.
+    counts <- vapply(tables, nrow, integer(1))
+    dt <- if (length(tables) == 1L) tables[[1L]] else
+        data.table::rbindlist(tables, use.names = TRUE, fill = TRUE)
+    tables <- NULL
+    metadata <- files[c("run_id", "simulation", "instruction_file", "base_ins",
+                        "ins_file", "simulation_key", "output")]
+    metadata$output_file <- files$file
+    metadata$output_path <- files$path
+    parameters <- .runner_parameter_values(runs)
+    jobs <- match(files$run_id, parameters$run_id)
+    for (column in setdiff(names(parameters), "run_id")) {
+        metadata[[column]] <- parameters[[column]][jobs]
+    }
+    for (column in names(metadata)) {
+        data.table::set(dt, j = column, value = rep.int(metadata[[column]], counts))
+    }
+    dt
 }
 
 #' Read outputs from runner-managed simulations.
@@ -315,19 +324,19 @@ read_runner <- function(x, outputs, simulations = NULL, instruction_files = NULL
 }
 
 .runner_column_sets <- function(dt) {
-    per_file <- dt[, list(columns = list(unique(as.character(get("variable"))))),
+    per_file <- dt[, list(columns = list(as.character(unique(get("variable"))))),
                    by = c("run_id", "output")]
     list(common = Reduce(intersect, per_file$columns),
-         all = sort(unique(as.character(dt$variable))))
+         all = sort(unique(unlist(per_file$columns, use.names = FALSE))))
 }
 
-.runner_plot <- function(dt, columns, common_yaxis, facet, colour) {
+.runner_plot <- function(dt, columns, common_yaxis, facet, colour, max_points = Inf) {
     if (is.null(columns)) {
         columns <- .runner_column_sets(dt)$common
         if (!length(columns)) stop("No data columns are shared by every selected runner output; provide columns explicitly.", call. = FALSE)
     }
     .plot(dt, columns, common_yaxis, .runner_dimension(facet, dt, TRUE),
-          .runner_dimension(colour, dt))
+          .runner_dimension(colour, dt), max_points)
 }
 
 #' Plot outputs from runner-managed simulations.
@@ -354,8 +363,9 @@ plot_runner <- function(x, outputs, simulations = NULL, instruction_files = NULL
                         common_yaxis = length(outputs) > 1L,
                         facet = c("instruction_file", "output", "column"),
                         colour = "simulation", stale_threshold_secs = 10,
-                        missing = c("error", "warn", "ignore")) {
+                        missing = c("error", "warn", "ignore"), max_points = Inf) {
+    .check_max_points(max_points)
     dt <- read_runner(x, outputs, simulations, instruction_files, parameters,
                       stale_threshold_secs, match.arg(missing))
-    .runner_plot(dt, columns, common_yaxis, facet, colour)
+    .runner_plot(dt, columns, common_yaxis, facet, colour, max_points)
 }

@@ -15,7 +15,8 @@ plot_runner(
   facet = c("instruction_file", "output", "column"),
   colour = "simulation",
   stale_threshold_secs = 10,
-  missing = c("error", "warn", "ignore")
+  missing = c("error", "warn", "ignore"),
+  max_points = Inf
 )
 }
 \arguments{
@@ -55,6 +56,12 @@ heuristic and does not establish successful completion.}
 \item{missing}{How to handle missing, stale, empty, or unreadable requested
 outputs: \code{"error"} (default), \code{"warn"}, or \code{"ignore"}. The latter two read
 available files; an empty selection always errors.}
+
+\item{max_points}{Approximate total point budget for a faster plot. Defaults
+to \code{Inf} (all observations). Each line keeps its endpoints, local minima
+and maxima in consecutive groups of observations, and missing-value gaps.
+These can exceed the budget. With a finite budget, the returned plot's
+data contains only the retained observations.}
 }
 \value{
 A ggplot2 object. Series from different jobs always remain separate,

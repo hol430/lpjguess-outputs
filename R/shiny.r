@@ -114,16 +114,63 @@
     paste0("library(lpjguessOutput)\n\nplot_dave(\n", paste(lines, collapse = ",\n"), "\n)")
 }
 
-# Only the Shiny view is converted. Keep the ggplot and its data intact for
-# static downloads and for callers of plot_dave().
-.dave_interactive_plot <- function(plot) {
-    data <- data.table::copy(plot$data)
+# ggplotly divides the canvas into equal cells, then subtracts spacing from
+# both sides of interior cells but only one side of edge cells. Redistribute
+# the panel area equally while retaining the gaps and outer plot boundaries.
+.dave_equal_panel_sizes <- function(widget) {
+    for (dimension in c("x", "y")) {
+        axes <- grep(paste0("^", dimension, "axis[0-9]*$"),
+                     names(widget$x$layout), value = TRUE)
+        domains <- unique(do.call(rbind, lapply(widget$x$layout[axes], "[[", "domain")))
+        domains <- domains[order(domains[, 1L]), , drop = FALSE]
+        sizes <- domains[, 2L] - domains[, 1L]
+        if (length(sizes) < 3L || diff(range(sizes)) < sqrt(.Machine$double.eps)) next
+
+        n <- nrow(domains)
+        gaps <- domains[-1L, 1L] - domains[-n, 2L]
+        size <- sum(sizes) / n
+        starts <- domains[1L, 1L] + c(0, cumsum(size + gaps))
+        equal_domains <- cbind(starts, starts + size)
+        remap <- function(value) {
+            result <- stats::approx(as.vector(t(domains)), as.vector(t(equal_domains)),
+                                    xout = value, ties = "ordered")$y
+            # Keep annotations outside the panel area in their original position.
+            result[is.na(result)] <- value[is.na(result)]
+            result
+        }
+        for (axis in axes) {
+            widget$x$layout[[axis]]$domain <- remap(widget$x$layout[[axis]]$domain)
+        }
+        # Facet headings and panel borders use paper coordinates, so they must
+        # follow the domains. Data coordinates and pixel offsets stay intact.
+        ref <- paste0(dimension, "ref")
+        widget$x$layout$annotations <- lapply(widget$x$layout$annotations, function(label) {
+            if (identical(label[[ref]], "paper") && is.numeric(label[[dimension]])) {
+                label[[dimension]] <- remap(label[[dimension]])
+            }
+            label
+        })
+        widget$x$layout$shapes <- lapply(widget$x$layout$shapes, function(shape) {
+            if (identical(shape[[ref]], "paper")) {
+                positions <- if (identical(shape[[paste0(dimension, "sizemode")]], "pixel")) {
+                    paste0(dimension, "anchor")
+                } else paste0(dimension, 0:1)
+                for (position in positions) {
+                    if (is.numeric(shape[[position]])) shape[[position]] <- remap(shape[[position]])
+                }
+            }
+            shape
+        })
+    }
+    widget
+}
+
+# Everything except the timestamp and value is constant within a line.
+.dave_series_text <- function(data) {
     labels <- .get_plot_label_maps(data, character(), "site")
     pairs <- match(paste(data$output, data$variable, sep = "\r"), labels$pairs$key)
-    fields <- list(Date = format(data$Date, "%Y-%m-%d %H:%M:%S %Z"),
-                   Source = data$repo, Site = data$site, Output = data$output,
-                   Column = labels$pairs$label[pairs],
-                   Value = format(data$value, digits = 10, trim = TRUE))
+    fields <- list(Source = data$repo, Site = data$site, Output = data$output,
+                   Column = labels$pairs$label[pairs])
     fields <- fields[!vapply(fields, is.null, logical(1))]
     for (dimension in intersect(c("simulation", "instruction_file", "run_id"), names(data))) {
         title <- c(simulation = "Simulation", instruction_file = "Instruction file", run_id = "Run")
@@ -143,11 +190,20 @@
         values <- fields[[name]]
         ifelse(is.na(values), "", paste0(htmltools::htmlEscape(name), ": ", htmltools::htmlEscape(as.character(values))))
     })
-    data$.dave_tooltip <- Reduce(function(text, line) {
+    Reduce(function(text, line) {
         paste0(text, ifelse(nzchar(line), paste0("<br>", line), ""))
     }, lines)
-    plot$data <- data
-    plot$mapping$text <- ggplot2::aes(text = !!ggplot2::sym(".dave_tooltip"))$text
+}
+
+.dave_trace_data <- function(data, rows) {
+    dates <- data$Date[rows]
+    # Use the same local wall times for the initial widget and Shiny updates.
+    list(x = I(format(dates, "%Y-%m-%d %H:%M:%S")),
+         y = I(data$value[rows]), customdata = I(format(dates, "%Z")))
+}
+
+.dave_plotly_layout <- function(plot) {
+    plot$mapping$text <- ggplot2::aes(text = as.character(.plot_series))$text
     # ggplotly gives facet strips a single-line background even when their
     # labels span several lines. Use unboxed headings and reserve space for
     # every faceting dimension, including between rows of panels.
@@ -166,6 +222,7 @@
     widget$x$layout$shapes <- Filter(function(shape) {
         !(identical(shape$type, "rect") && identical(shape$ysizemode, "pixel"))
     }, widget$x$layout$shapes)
+    widget <- .dave_equal_panel_sizes(widget)
     # Plotly's automatic date ticks can span two lines after zooming/resizing.
     # Leave room below them for the shared x-axis title.
     widget$x$layout$annotations <- lapply(widget$x$layout$annotations, function(label) {
@@ -175,20 +232,129 @@
         label
     })
     widget$x$layout$margin$b <- widget$x$layout$margin$b + 20
+    widget
+}
+
+# Only the Shiny view is converted. Keep the ggplot and its data intact for
+# static downloads and for callers of plot_dave() and plot_runner().
+.dave_interactive_plot <- function(plot, max_points = 120000) {
+    data <- plot$data
+    sampling <- .plot_overview(data, max_points)
+    text <- .dave_series_text(data[vapply(sampling$lines, `[[`, integer(1), 1L)])
+
+    # Let ggplotly determine axes, facets, colours and legends from just the
+    # endpoints and extrema. Pass the series ID through its text aesthetic so
+    # we can attach the actual observations after conversion.
+    layout_rows <- Map(function(rows, positions) {
+        rows <- rows[positions]
+        y <- data$value[rows]
+        rows[sort(unique(c(1L, which.min(y), which.max(y), length(rows))))]
+    }, sampling$lines, sampling$overview)
+    plot$data <- data[unlist(layout_rows, use.names = FALSE)]
+    widget <- .dave_plotly_layout(plot)
 
     # ggplotly uses raw colour values for these traces, ignoring the label
     # function on the discrete scale. Reuse it to retain units and soil depths.
     colour_labels <- plot$scales$get_scales("colour")$labels
-    widget$x$data <- lapply(widget$x$data, function(trace) {
+    # ggplotly combines equally coloured lines. Give each its own trace with
+    # one escaped description, keeping the colour's shared legend group.
+    traces <- widget$x$data
+    ids <- lapply(traces, function(trace) unique(as.integer(trace$text[!is.na(trace$text)])))
+    parents <- rep.int(seq_along(ids), lengths(ids))
+    series <- unlist(ids, use.names = FALSE)
+    sampling$lines <- sampling$lines[series]
+    sampling$overview <- sampling$overview[series]
+    widget$x$data <- lapply(seq_along(series), function(i) {
+        trace <- traces[[parents[i]]]
+        if (i > 1L && parents[i] == parents[i - 1L]) trace$showlegend <- FALSE
         if (!is.null(trace$name)) {
             trace$name <- htmltools::htmlEscape(unname(colour_labels(trace$name)))
         }
+        points <- .dave_trace_data(data, sampling$lines[[i]][sampling$overview[[i]]])
+        trace[names(points)] <- points
+        trace$text <- text[[series[i]]]
+        trace$hovertemplate <- paste0("Date: %{x|%Y-%m-%d %H:%M:%S} %{customdata}",
+                                      "<br>%{fullData.text}<br>Value: %{y:.10g}<extra></extra>")
         trace
     })
     widget <- plotly::layout(widget, hovermode = "closest",
         paper_bgcolor = "rgba(0,0,0,0)", plot_bgcolor = "rgba(0,0,0,0)",
         legend = list(bgcolor = "rgba(0,0,0,0)", borderwidth = 0))
-    plotly::config(widget, displaylogo = FALSE, scrollZoom = TRUE, responsive = TRUE)
+    widget <- plotly::config(widget, displaylogo = FALSE, scrollZoom = TRUE, responsive = TRUE)
+    if (any(lengths(sampling$overview) < lengths(sampling$lines))) {
+        # Keep row indices server-side, outside the serialized widget payload.
+        attr(widget, "sampling") <- sampling
+    }
+    widget
+}
+
+# A zoom or pan can affect just one facet. Keep the overview outside the
+# visible interval so panning and double-click reset still have the full
+# extent. Include neighbours on either side for lines crossing the edges.
+.dave_zoom_update <- function(widget, data, event) {
+    sampling <- attr(widget, "sampling")
+    if (is.null(sampling)) return(NULL)
+    axes <- vapply(widget$x$data, function(trace) sub("^x", "xaxis", trace$xaxis),
+                   character(1))
+    changed <- integer()
+    points <- list()
+    for (axis in unique(axes)) {
+        reset <- isTRUE(event[[paste0(axis, ".autorange")]])
+        if (!reset) {
+            bounds <- event[[paste0(axis, ".range")]]
+            if (is.null(bounds)) {
+                bounds <- unlist(event[paste0(axis, ".range[", 0:1, "]")], use.names = FALSE)
+            }
+            if (!is.character(bounds) || length(bounds) != 2L) next
+            # Plotly omits midnight and sometimes the seconds.
+            bounds <- paste0(bounds, substring("1970-01-01 00:00:00", nchar(bounds) + 1L))
+            zone <- attr(data$Date, "tzone")
+            limits <- as.POSIXct(bounds, format = "%Y-%m-%d %H:%M:%OS",
+                                 tz = if (is.null(zone)) "" else zone)
+            if (anyNA(limits)) next
+        }
+        for (i in which(axes == axis)) {
+            rows <- sampling$lines[[i]]
+            keep <- sampling$overview[[i]]
+            if (length(keep) == length(rows)) next
+            if (!reset) {
+                dates <- data$Date[rows]
+                first <- max(1L, sum(dates < min(limits), na.rm = TRUE))
+                last <- min(length(rows), sum(dates <= max(limits), na.rm = TRUE) + 1L)
+                visible <- seq.int(first, last)
+                detail <- .line_positions(data$value[rows[visible]], sampling$budget)
+                keep <- sort(union(keep, visible[detail]))
+            }
+            changed <- c(changed, i)
+            points[[length(points) + 1L]] <- .dave_trace_data(data, rows[keep])
+        }
+    }
+    if (!length(changed)) return(NULL)
+    list(indices = I(changed - 1L),
+         update = list(x = lapply(points, `[[`, "x"), y = lapply(points, `[[`, "y"),
+                       customdata = lapply(points, `[[`, "customdata")))
+}
+
+.dave_plot_server <- function(input, output, session, interactive_plot, plot) {
+    output$plot <- plotly::renderPlotly(interactive_plot())
+    output$plot_summary <- shiny::renderUI({
+        sampling <- attr(interactive_plot(), "sampling")
+        if (!is.null(sampling)) {
+            count <- function(rows) format(sum(lengths(rows)), big.mark = ",", scientific = FALSE)
+            shiny::helpText("Overview shows ", count(sampling$overview), " of ",
+                            count(sampling$lines), " observations. Zoom in for more detail.")
+        }
+    })
+    # Wait for a real event before querying Plotly (the app may open with no
+    # plot). Restyle the existing traces, preserving zoom and legend state.
+    shiny::observeEvent(input[["plotly_relayout-A"]], {
+        event <- plotly::event_data("plotly_relayout", priority = "event")
+        change <- .dave_zoom_update(interactive_plot(), plot()$data, event)
+        if (!is.null(change)) {
+            plotly::plotlyProxyInvoke(plotly::plotlyProxy("plot", session),
+                                      "restyle", change$update, change$indices)
+        }
+    })
 }
 
 .dave_plotly_style <- function() {
@@ -271,6 +437,7 @@
                 shiny::tabsetPanel(
                     shiny::tabPanel("Plot",
                         shiny::helpText("Hover for details, drag to zoom, and click legend entries to show or hide series. PNG/PDF downloads contain the full static plot."),
+                        shiny::uiOutput("plot_summary"),
                         plotly::plotlyOutput("plot", height = "720px"),
                         shiny::downloadButton("download_png", "Download PNG"),
                         shiny::downloadButton("download_pdf", "Download PDF"),
@@ -286,10 +453,11 @@
     )
 }
 
-.dave_shiny_server <- function(repos, stale_threshold_secs, refresh_interval) {
+.dave_shiny_server <- function(repos, stale_threshold_secs, refresh_interval, max_points = 120000) {
     force(repos)
     force(stale_threshold_secs)
     force(refresh_interval)
+    force(max_points)
     function(input, output, session) {
         sources <- shiny::reactiveVal(repos)
         site_choices <- shiny::reactiveVal(character())
@@ -377,10 +545,10 @@
 
         column_sets <- shiny::reactive({
             dt <- data()
-            per_file <- dt[, list(columns = list(unique(as.character(get("variable"))))),
+            per_file <- dt[, list(columns = list(as.character(unique(get("variable"))))),
                            by = c("repo", "site", "output")]
             list(common = Reduce(intersect, per_file$columns),
-                 all = sort(unique(as.character(dt$variable))))
+                 all = sort(unique(unlist(per_file$columns, use.names = FALSE))))
         })
         column_choices <- shiny::reactive(column_sets()$all)
         default_columns <- shiny::reactive({
@@ -430,8 +598,7 @@
         })
         plot_result <- shiny::reactive({
             options <- plot_options()
-            # .plot adds a series column; keep the cached reader data intact.
-            .dave_capture(.plot(data.table::copy(data()), options$columns,
+            .dave_capture(.plot(data(), options$columns,
                 options$common_yaxis, .sanitise_factor(options$facet, TRUE),
                 .sanitise_factor(options$colour)))
         })
@@ -442,7 +609,7 @@
         })
         interactive_result <- shiny::reactive({
             static_plot <- plot()
-            .dave_capture(.dave_interactive_plot(static_plot))
+            .dave_capture(.dave_interactive_plot(static_plot, max_points))
         })
         interactive_plot <- shiny::reactive({
             result <- interactive_result()
@@ -452,7 +619,7 @@
         plotted_data <- shiny::reactive({
             columns <- plot_options()$columns
             dt <- data()
-            dt[dt$variable %in% columns]
+            if (setequal(columns, column_choices())) dt else dt[variable %in% columns]
         })
 
         output$availability <- shiny::renderUI({
@@ -477,7 +644,7 @@
             if (length(warnings)) shiny::div(class = "alert alert-warning",
                 shiny::tags$ul(lapply(warnings, shiny::tags$li)))
         })
-        output$plot <- plotly::renderPlotly(interactive_plot())
+        .dave_plot_server(input, output, session, interactive_plot, plot)
         output$preview <- shiny::renderTable(utils::head(plotted_data(), 100L))
         output$files <- shiny::renderTable({
             files <- snapshot()$files
@@ -528,6 +695,13 @@
 #' @param refresh_interval Milliseconds between filesystem checks. Defaults to
 #'   5000. Set to 0 to refresh only when selections change or Refresh files is
 #'   clicked. Unchanged files are not reread on each check.
+#' @param launch.browser Whether to open the app in the default browser.
+#'   Defaults to `interactive()`.
+#' @param max_points Approximate total number of observations for the interactive
+#'   overview. Long lines retain endpoints, local minima, maxima and gaps.
+#'   Zooming loads more detail for the visible dates. Use `Inf` to display all
+#'   observations immediately. Static plots, CSV and generated code always
+#'   use all selected observations.
 #'
 #' @details Sources use the same directory layout as [read_dave()]. Only regular,
 #'   non-empty, readable, fresh `.out` files are offered. Output choices are
@@ -542,7 +716,7 @@
 #'   The app uses [plotly::ggplotly()] for hover details, zoom, pan, and legend
 #'   toggling. The underlying plot, PNG/PDF downloads, and generated R code use
 #'   ggplot2. Static downloads include the full plot regardless of browser zoom
-#'   or hidden traces. Very large plots can be slow to convert and display.
+#'   or hidden traces.
 #'
 #'   Columns common to every selected file are selected initially. When no
 #'   columns are shared, all columns are selected explicitly so disjoint outputs
@@ -566,7 +740,7 @@
 dave_shiny <- function(repos = character(),
                        stale_threshold_secs = 10,
                        refresh_interval = 5000,
-                       launch.browser = interactive()) {
+                       launch.browser = interactive(), max_points = 120000) {
     if (!requireNamespace("shiny", quietly = TRUE)) {
         stop("Install the shiny package to use dave_shiny(): install.packages(\"shiny\")",
              call. = FALSE)
@@ -580,9 +754,10 @@ dave_shiny <- function(repos = character(),
 
     .validate_scalar(stale_threshold_secs, "stale_threshold_secs")
     .validate_scalar(refresh_interval, "refresh_interval")
+    .check_max_points(max_points)
 
     # Prefer the external browser over RStudio's Shiny viewer preference.
     shiny::shinyApp(.dave_shiny_ui(repos),
-                    .dave_shiny_server(repos, stale_threshold_secs, refresh_interval),
+                    .dave_shiny_server(repos, stale_threshold_secs, refresh_interval, max_points),
                     options = list(launch.browser = launch.browser))
 }

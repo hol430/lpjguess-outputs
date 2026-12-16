@@ -8,7 +8,8 @@ dave_shiny(
   repos = character(),
   stale_threshold_secs = 10,
   refresh_interval = 5000,
-  launch.browser = interactive()
+  launch.browser = interactive(),
+  max_points = 120000
 )
 }
 \arguments{
@@ -24,6 +25,15 @@ a guarantee that files belong to the same completed simulation.}
 \item{refresh_interval}{Milliseconds between filesystem checks. Defaults to
 5000. Set to 0 to refresh only when selections change or Refresh files is
 clicked. Unchanged files are not reread on each check.}
+
+\item{launch.browser}{Whether to open the app in the default browser.
+Defaults to \code{interactive()}.}
+
+\item{max_points}{Approximate total number of observations for the interactive
+overview. Long lines retain endpoints, local minima, maxima and gaps.
+Zooming loads more detail for the visible dates. Use \code{Inf} to display all
+observations immediately. Static plots, CSV and generated code always
+use all selected observations.}
 }
 \value{
 A \code{shiny.appobj}. Print it to launch interactively in the default web
@@ -54,7 +64,7 @@ reuse the loaded data.
 The app uses \code{\link[plotly:ggplotly]{plotly::ggplotly()}} for hover details, zoom, pan, and legend
 toggling. The underlying plot, PNG/PDF downloads, and generated R code use
 ggplot2. Static downloads include the full plot regardless of browser zoom
-or hidden traces. Very large plots can be slow to convert and display.
+or hidden traces.
 
 Columns common to every selected file are selected initially. When no
 columns are shared, all columns are selected explicitly so disjoint outputs

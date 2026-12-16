@@ -549,6 +549,8 @@ register_output_metadata <- function(metadata) {
 #'
 #' @return An `OutputFileMetadata` object, or `NULL` if not found.
 #'
+#' @importFrom methods is new setClass setGeneric setMethod signature
+#' @importFrom stats setNames
 #' @export
 #'
 get_output_metadata <- function(id) {
@@ -598,6 +600,7 @@ get_output_metadata_ids <- function() {
 #'
 #' Get a human-readable description for an output, suitable for display in a UI.
 #'
+#' @inheritParams guess_metadata_from_filename
 #' @export
 #'
 get_display_name <- function(filename) {

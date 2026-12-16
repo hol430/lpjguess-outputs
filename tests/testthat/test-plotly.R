@@ -102,3 +102,45 @@ test_that("hover text escapes raw names and missing values retain line gaps", {
     expect_match(trace$text[[1]], "Column: leaf&lt;1", fixed = TRUE)
     expect_identical(trace$name, "leaf&lt;1")
 })
+
+test_that("interactive facets have equal panel sizes and aligned decorations", {
+    skip_if_not_installed("plotly", "4.12.0")
+    withr::local_pdf(tempfile(fileext = ".pdf"), width = 10, height = 7.5)
+    # Cover interior rows/columns, an incomplete last row, and small layouts.
+    for (nsite in c(1L, 4L, 7L, 9L)) {
+        for (common_yaxis in c(TRUE, FALSE)) {
+            sites <- paste0("Site", seq_len(nsite))
+            static <- .plot(plot_data(site = sites), NULL, common_yaxis,
+                            c("site", "output"), "variable")
+            saved_data <- data.table::copy(static$data)
+            widget <- plotly::plotly_build(.dave_interactive_plot(static))
+            layout <- widget$x$layout
+            for (dimension in c("x", "y")) {
+                axes <- layout[grepl(paste0("^", dimension, "axis[0-9]*$"), names(layout))]
+                domains <- unique(do.call(rbind, lapply(axes, "[[", "domain")))
+                sizes <- unname(domains[, 2L] - domains[, 1L])
+                expect_equal(sizes, rep(sizes[[1L]], length(sizes)))
+                expect_equal(range(domains), c(0, 1))
+            }
+
+            borders <- Filter(function(shape) identical(shape$type, "rect"), layout$shapes)
+            expect_length(borders, nsite)
+            headings <- Filter(function(label) !identical(label$annotationType, "axis"),
+                               layout$annotations)
+            expect_length(headings, nsite)
+            for (trace in widget$x$data) {
+                x <- layout[[sub("^x", "xaxis", trace$xaxis)]]$domain
+                y <- layout[[sub("^y", "yaxis", trace$yaxis)]]$domain
+                expect_true(any(vapply(borders, function(border) {
+                    isTRUE(all.equal(c(border$x0, border$x1, border$y0, border$y1),
+                                     c(x, y)))
+                }, logical(1))))
+                expect_true(any(vapply(headings, function(label) {
+                    isTRUE(all.equal(c(label$x, label$y), c(mean(x), max(y))))
+                }, logical(1))))
+            }
+            expect_equal(static$data, saved_data)
+            expect_null(static$mapping$text)
+        }
+    }
+})

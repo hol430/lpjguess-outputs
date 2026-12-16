@@ -107,6 +107,7 @@
                 shiny::tabsetPanel(
                     shiny::tabPanel("Plot",
                         shiny::helpText("Hover for details, drag to zoom, and click legend entries to show or hide series. PNG/PDF downloads contain the full static plot."),
+                        shiny::uiOutput("plot_summary"),
                         plotly::plotlyOutput("plot", height = "720px"),
                         shiny::downloadButton("download_png", "Download PNG"),
                         shiny::downloadButton("download_pdf", "Download PDF"),
@@ -124,10 +125,11 @@
     )
 }
 
-.runner_shiny_server <- function(x, stale_threshold_secs, refresh_interval) {
+.runner_shiny_server <- function(x, stale_threshold_secs, refresh_interval, max_points = 120000) {
     force(x)
     force(stale_threshold_secs)
     force(refresh_interval)
+    force(max_points)
     function(input, output, session) {
         source <- shiny::reactiveVal(x)
         catalog <- shiny::reactiveVal(.runner_empty_runs())
@@ -274,7 +276,7 @@
         })
         plot_result <- shiny::reactive({
             options <- plot_options()
-            .dave_capture(.runner_plot(data.table::copy(data()), options$columns,
+            .dave_capture(.runner_plot(data(), options$columns,
                 options$common_yaxis, options$facet, options$colour))
         })
         plot <- shiny::reactive({
@@ -282,7 +284,7 @@
             shiny::validate(shiny::need(is.null(result$error), result$error))
             result$value
         })
-        interactive_result <- shiny::reactive(.dave_capture(.dave_interactive_plot(plot())))
+        interactive_result <- shiny::reactive(.dave_capture(.dave_interactive_plot(plot(), max_points)))
         interactive_plot <- shiny::reactive({
             result <- interactive_result()
             shiny::validate(shiny::need(is.null(result$error), result$error))
@@ -291,7 +293,7 @@
         plotted_data <- shiny::reactive({
             columns <- plot_options()$columns
             dt <- data()
-            dt[dt$variable %in% columns]
+            if (setequal(columns, column_choices())) dt else dt[variable %in% columns]
         })
         output$availability <- shiny::renderUI({
             current <- snapshot()
@@ -307,7 +309,7 @@
             if (length(warnings)) shiny::div(class = "alert alert-warning",
                 shiny::tags$ul(lapply(warnings, shiny::tags$li)))
         })
-        output$plot <- plotly::renderPlotly(interactive_plot())
+        .dave_plot_server(input, output, session, interactive_plot, plot)
         output$preview <- shiny::renderTable(utils::head(plotted_data(), 100L))
         output$jobs <- shiny::renderTable({
             selected_runs()[c("instruction_file", "simulation", "run_id")]
@@ -368,7 +370,8 @@
 #' }
 #' @export
 runner_shiny <- function(x = NULL, stale_threshold_secs = 10,
-                         refresh_interval = 5000, launch.browser = interactive()) {
+                         refresh_interval = 5000, launch.browser = interactive(),
+                         max_points = 120000) {
     .require_runner()
     if (!requireNamespace("shiny", quietly = TRUE)) {
         stop("Install shiny to use runner_shiny(): install.packages(\"shiny\")", call. = FALSE)
@@ -378,7 +381,8 @@ runner_shiny <- function(x = NULL, stale_threshold_secs = 10,
     }
     .runner_check_threshold(stale_threshold_secs)
     .validate_scalar(refresh_interval, "refresh_interval")
+    .check_max_points(max_points)
     if (!is.null(x)) .runner_runs(x)
-    shiny::shinyApp(.runner_shiny_ui(x), .runner_shiny_server(x, stale_threshold_secs, refresh_interval),
+    shiny::shinyApp(.runner_shiny_ui(x), .runner_shiny_server(x, stale_threshold_secs, refresh_interval, max_points),
                    options = list(launch.browser = launch.browser))
 }

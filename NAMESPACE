@@ -11,4 +11,17 @@ export(read_dave)
 export(read_runner)
 export(runner_parameters)
 export(runner_shiny)
-importFrom(data.table,":=")
+importFrom(data.table,
+  ":=",
+  .GRP,
+  .I
+)
+importFrom(methods,
+  is,
+  new,
+  setClass,
+  setGeneric,
+  setMethod,
+  signature
+)
+importFrom(stats,setNames)

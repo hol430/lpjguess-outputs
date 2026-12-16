@@ -303,8 +303,8 @@ add_output_static("file_dave_soil_state", "Soil", "Soil State", "", c(
     "runoff_baseflow" = "mm/day",
     "Kh" = "W/m/K",
     "Ch" = "J/m3/K",
-    "temp" = "°C",
-    "temp_old" = "°C",
+    "temp" = "\u00b0C",
+    "temp_old" = "\u00b0C",
     "gtemp" = "-",
     "alag" = "-",
     "exp_alag" = "-",
@@ -411,7 +411,7 @@ add_output_static("file_dave_soil_properties", "Soil Properties", "Soil Properti
 # These aren't really PFT outputs, but they have dynamic column names
 # (one column per timestep). Therefore, for now I'm treating them as
 # PFT outputs.
-add_pft_output("file_dave_met_subdaily_temp", "Temperature", "Air Temperature", "°C", "patch", "subdaily")
+add_pft_output("file_dave_met_subdaily_temp", "Temperature", "Air Temperature", "\u00b0C", "patch", "subdaily")
 add_pft_output("file_dave_met_subdaily_par", "PAR", "Photosynthetically Active Radiation", "kJ/m2/timestep", "patch", "subdaily")
 add_pft_output("file_dave_met_subdaily_vpd", "VPD", "Vapor Pressure Deficit", "kPa", "patch", "subdaily")
 add_pft_output("file_dave_met_subdaily_insol", "Insolation", "Insolation (units depend on instype)", "kJ/m2/timestep", "patch", "subdaily")
@@ -420,7 +420,7 @@ add_pft_output("file_dave_met_subdaily_pressure", "Pressure", "Atmospheric Press
 add_pft_output("file_dave_met_subdaily_co2", "CO2", "Atmospheric CO2 Concentration", "ppm", "patch", "subdaily")
 add_output_static("file_dave_met_pressure", "Pressure", "Atmospheric pressure", "kPa", c("pressure"), "patch", "daily")
 add_output_static("file_dave_met_co2", "CO2", "Atmospheric CO2 concentration", "ppm", c("co2"), "patch", "daily")
-add_output_static("file_dave_met_temp", "Temperature", "Air Temperature", "°C", c("temp"), "patch", "daily")
+add_output_static("file_dave_met_temp", "Temperature", "Air Temperature", "\u00b0C", c("temp"), "patch", "daily")
 add_output_static("file_dave_met_par", "PAR", "Photosynthetically Active Radiation", "kJ/m2/timestep", c("par"), "patch", "daily")
 add_output_static("file_dave_met_vpd", "VPD", "Vapor Pressure Deficit", "kPa", c("vpd"), "patch", "daily")
 add_output_static("file_dave_met_insol", "Insolation", "Insolation", "", c("insol"), "patch", "daily")
