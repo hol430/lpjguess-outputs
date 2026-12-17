@@ -47,5 +47,5 @@ a ggplot2 object.
 Plot OzFlux site outputs from a DAVE repository.
 }
 \seealso{
-\code{\link[=read_dave]{read_dave()}}, \code{vignette("plotting-dave")}
+\code{\link[=read_dave]{read_dave()}}, \code{vignette("plotting_dave")}
 }

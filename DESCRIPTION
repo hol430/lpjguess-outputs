@@ -6,6 +6,9 @@ Authors@R: person("Drew", "Holzworth", role = c("aut", "cre"),
 Author: Drew Holzworth [aut, cre]
 Description: A package to read and visualise LPJ-GUESS output files.
 License: GPL-3
+URL: https://hol430.github.io/lpjguess-outputs/,
+    https://github.com/hol430/lpjguess-outputs
+BugReports: https://github.com/hol430/lpjguess-outputs/issues
 Encoding: UTF-8
 Imports:
     data.table,

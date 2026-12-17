@@ -43,7 +43,13 @@ runner_shiny(run_dir)
 
 ## Documentation
 
-Consult the package vignettes:
+The [documentation site](https://hol430.github.io/lpjguess-outputs/) includes
+[guides](https://hol430.github.io/lpjguess-outputs/articles/) for DAVE,
+runner experiments, and Shiny, a
+[function reference](https://hol430.github.io/lpjguess-outputs/reference/),
+and a [changelog](https://hol430.github.io/lpjguess-outputs/news/).
+
+To browse the installed vignettes in R:
 
 ```r
 browseVignettes("lpjguessOutput")

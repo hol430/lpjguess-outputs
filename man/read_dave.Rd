@@ -22,5 +22,5 @@ dimension columns.
 Read OzFlux site outputs from a DAVE repository.
 }
 \seealso{
-\code{\link[=plot_dave]{plot_dave()}}, \code{vignette("plotting-dave")}
+\code{\link[=plot_dave]{plot_dave()}}, \code{vignette("plotting_dave")}
 }

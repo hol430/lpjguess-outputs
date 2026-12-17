@@ -98,7 +98,7 @@ utils::globalVariables(c(".", ".plot_series", "Date", "Day", "Year", "timestep",
 #' @return A long-form `data.table` containing the requested outputs, with
 #'   `variable` and `value` columns plus the available site, time, and
 #'   dimension columns.
-#' @seealso [plot_dave()], `vignette("plotting-dave")`
+#' @seealso [plot_dave()], `vignette("plotting_dave")`
 #' @importFrom data.table := .I .GRP
 #' @export
 read_dave <- function(repos, outputs, sites) {

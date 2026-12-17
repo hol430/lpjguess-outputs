@@ -399,7 +399,7 @@
 #'   data contains only the retained observations.
 #'
 #' @return a ggplot2 object.
-#' @seealso [read_dave()], `vignette("plotting-dave")`
+#' @seealso [read_dave()], `vignette("plotting_dave")`
 #'
 #' @export
 plot_dave <- function(repos,

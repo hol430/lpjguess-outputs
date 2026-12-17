@@ -1,0 +1,39 @@
+url: https://hol430.github.io/lpjguess-outputs/
+
+template:
+  bootstrap: 5
+  bslib:
+    primary: "#146454"
+
+articles:
+  - title: Guides
+    navbar: ~
+    contents:
+      - plotting_dave
+      - shiny_explorer
+      - runner_outputs
+      - output_dimensions
+
+reference:
+  - title: DAVE OzFlux site outputs
+    contents:
+      - read_dave
+      - plot_dave
+      - dave_shiny
+
+  - title: Runner experiments
+    contents:
+      - read_runner
+      - runner_parameters
+      - plot_runner
+      - runner_shiny
+
+  - title: Output metadata
+    contents:
+      - get_output_metadata_ids
+      - get_output_metadata
+      - guess_metadata_from_filename
+      - get_display_name
+
+news:
+  cran_dates: false

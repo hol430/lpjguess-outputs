@@ -62,13 +62,31 @@ if generated changes were left out of the commit. When upgrading roxygen2,
 update `Config/roxygen2/version`, install that version, and regenerate the
 files; CI reads the required version from `DESCRIPTION` automatically.
 
+## Preview the documentation site
+
+The [documentation site](https://hol430.github.io/lpjguess-outputs/) uses
+the README, package help pages, vignettes, and `NEWS.md`. When adding a public
+function or vignette, list it in the corresponding section of `_pkgdown.yml`.
+With Pandoc and the package dependencies installed, run these commands in R
+from the repository root.
+
+```r
+install.packages("pkgdown")  # Only needed once
+pkgdown::check_pkgdown()
+pkgdown::build_site()
+```
+
+Open `docs/index.html` to preview the site. Git and the R source package
+exclude the generated `docs/` directory.
+
 ## Continuous integration and releases
 
-The [R package workflow](.github/workflows/ci.yml) runs on every pull request,
+The [R package workflow](https://github.com/hol430/lpjguess-outputs/actions/workflows/ci.yml)
+runs on every pull request,
 pushes to `master`, and version tags such as `1.2.3`. It installs the package
 and CI dependencies, verifies the committed documentation with `roxygen2`,
-builds the source package including its HTML vignette, and runs `R CMD check`
-with the `testthat` suite.
+builds the source package including its HTML vignettes, runs `R CMD check`
+with the `testthat` suite, and validates and builds the pkgdown site.
 
 To release a version, update `Version` in `DESCRIPTION` and add the
 corresponding release section to `NEWS.md`, headed
@@ -85,5 +103,14 @@ the package version. After the checks pass, the release job creates a GitHub
 release with the matching section from the tagged `NEWS.md` and attaches the
 validated `lpjguessOutput_X.Y.Z.tar.gz` source package. Rerunning the workflow
 updates the asset and release notes if the release already exists. A missing or
-empty release section fails the release job before publishing. Publishing uses
-the workflow's `GITHUB_TOKEN`; no additional secret is required.
+empty release section fails the release job before publishing.
+
+Only tag pushes upload the site. Once the GitHub release succeeds, the Pages
+job deploys that tag's site to the same URL, replacing the previous version.
+Both publishing jobs use the workflow's `GITHUB_TOKEN` without extra secrets.
+
+Before the first deployment, select **GitHub Actions** as the source under
+**Settings → Pages → Build and deployment**. If the `github-pages` environment
+restricts deployments, allow release tags under **Settings → Environments →
+github-pages → Deployment branches and tags** (for example, a tag rule of
+`*.*.*`).

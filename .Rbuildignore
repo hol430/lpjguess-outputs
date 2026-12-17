@@ -1,4 +1,6 @@
 ^\.github$
 ^\.githooks$
+^_pkgdown\.yml$
+^docs$
 ^dist$
 ^check$
