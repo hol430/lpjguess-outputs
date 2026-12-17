@@ -92,7 +92,57 @@ test_that("the public app validates configuration and produces a Shiny app", {
     expect_error(dave_shiny(refresh_interval = "1000"), "refresh_interval")
 })
 
-test_that("sources initialise in Selectize without a corrective server update", {
+test_that("the DAVE explorer prefers CumberlandPlain and retains valid site selections", {
+    skip_if_not_installed("shiny")
+    skip_if_not_installed("plotly", "4.12.0")
+    first <- local_dave_repo(c("AdelaideRiver", "CumberlandPlain", "SiteB"))
+    second <- local_dave_repo(c("AdelaideRiver", "SiteB"))
+    updates <- list()
+    session <- shiny::MockShinySession$new()
+    session$sendInputMessage <- function(inputId, message) updates[[inputId]] <<- message
+    shiny::testServer(.dave_shiny_server(.dave_sources(c(first, second)), 10, 0), {
+        session$setInputs(sources = first)
+        expect_identical(updates$sites$value, "CumberlandPlain")
+        session$setInputs(sites = "CumberlandPlain", sources = c(first, second))
+        expect_identical(updates$sites$value, "AdelaideRiver")
+        session$setInputs(sites = c("SiteB", "AdelaideRiver"), sources = first)
+        expect_identical(updates$sites$value, c("SiteB", "AdelaideRiver"))
+        session$setInputs(sources = character())
+        expect_length(updates$sites$value, 0L)
+    }, session = session)
+})
+
+test_that("site and output dropdowns use comparison rows in both explorers", {
+    skip_if_not_installed("shiny")
+    skip_if_not_installed("plotly", "4.12.0")
+    common <- c(outputs = "output", columns = "column", facet = "facet")
+    cases <- list(
+        list(ui = .dave_shiny_ui(character()),
+             controls = c(sources = "source", sites = "site", common)),
+        list(ui = .runner_shiny_ui(),
+             controls = c(instruction_files = "instruction file", simulations = "simulation",
+                          filter_parameters = "parameter", common)))
+    for (app in cases) {
+        ui <- htmltools::tagQuery(app$ui)
+        selects <- ui$find("select")$selectedTags()
+        expect_true(all(vapply(selects, function(tag) is.null(tag$attribs$multiple), logical(1))))
+        for (id in names(app$controls)) {
+            field <- ui$find(paste0("#", id))
+            expect_length(field$find("select")$selectedTags(), 1L)
+            button <- field$find(".lpj-add")$selectedTags()
+            expect_length(button, 1L)
+            expect_identical(button[[1]]$children[[1]], paste("Add", app$controls[[id]]))
+            if (id %in% c("sites", "outputs")) {
+                expect_length(field$find(".lpj-entry .lpj-remove")$selectedTags(), 1L)
+                expect_length(field$find(".lpj-selected")$selectedTags(), 0L)
+            } else {
+                expect_length(field$find(".lpj-selected")$selectedTags(), 1L)
+            }
+        }
+    }
+})
+
+test_that("sources initialise as removable selections without a corrective update", {
     skip_if_not_installed("shiny")
     skip_if_not_installed("plotly", "4.12.0")
     withr::local_pdf(tempfile(fileext = ".pdf"))
@@ -101,11 +151,9 @@ test_that("sources initialise in Selectize without a corrective server update", 
     # Start without repositories, then restart with one or several sources.
     for (repos in list(character(), first, c(Baseline = first, Experiment = second))) {
         ui <- htmltools::tagQuery(.dave_shiny_ui(.dave_sources(repos)))
-        config <- Filter(function(tag) identical(tag$attribs[["data-for"]], "sources"),
-                         ui$find("script")$selectedTags())[[1L]]
-        # Items must be a JSON array, including for zero or one repository.
-        items <- paste(encodeString(unname(repos), quote = '"'), collapse = ",")
-        expect_match(as.character(config), paste0('"items":[', items, ']'), fixed = TRUE)
+        items <- ui$find("#sources .lpj-selected li")$selectedTags()
+        expect_identical(vapply(items, function(tag) tag$attribs[["data-value"]],
+                                character(1), USE.NAMES = FALSE), unname(repos))
 
         updates <- list()
         session <- shiny::MockShinySession$new()

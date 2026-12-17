@@ -47,8 +47,8 @@ also pass the application object to `shiny::runApp()`.
 
 ## Choose sources, sites, and outputs
 
-Add repository directories (one path per line), select one or more sources,
-then choose sites and outputs. These directories should be LPJ-GUESS DAVE
+Enter repository directories (one path per line) and click **Open directories**.
+The app selects the new sources. These directories should be LPJ-GUESS DAVE
 repositories, each containing paths such as:
 `benchmarks/ozflux/<site>/out/<output>.out`.
 

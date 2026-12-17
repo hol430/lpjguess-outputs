@@ -61,6 +61,11 @@ Directory paths refer to the machine running R. No simulation files are
 modified. Data is read only for selected outputs; plot control changes
 reuse the loaded data.
 
+The initial site is CumberlandPlain if shared by all selected sources,
+otherwise the first shared site alphabetically. Changing a site or output
+replaces it in the plot. Use \strong{Add site} or \strong{Add output} to compare
+multiple selections.
+
 The app uses \code{\link[plotly:ggplotly]{plotly::ggplotly()}} for hover details, zoom, pan, and legend
 toggling. The underlying plot, PNG/PDF downloads, and generated R code use
 ggplot2. Static downloads include the full plot regardless of browser zoom

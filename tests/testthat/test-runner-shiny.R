@@ -25,10 +25,9 @@ test_that("the default runner plot exports a minimal directory-based call", {
         expect_equal(eval(parse(text = output$code))$data, plot()$data)
     })
     ui <- htmltools::tagQuery(.runner_shiny_ui(root))
-    config <- Filter(function(tag) identical(tag$attribs[["data-for"]], "facet"),
-                     ui$find("script")$selectedTags())[[1L]]
-    expect_match(as.character(config),
-        '"items":["instruction_file","output","column"]', fixed = TRUE)
+    items <- ui$find("#facet .lpj-selected li")$selectedTags()
+    expect_identical(vapply(items, function(tag) tag$attribs[["data-value"]],
+                            character(1), USE.NAMES = FALSE), c("instruction_file", "output", "column"))
 })
 
 test_that("the runner explorer initially selects all instruction files and simulations", {
@@ -43,6 +42,26 @@ test_that("the runner explorer initially selects all instruction files and simul
         expect_setequal(updates$instruction_files$value, c("SiteA", "SiteB"))
         expect_setequal(updates$simulations$value, c("baseline", "treatment"))
     }, session = session)
+})
+
+test_that("removing simulations can leave instruction files without a matching job", {
+    skip_if_not_installed("shiny")
+    skip_if_not_installed("plotly", "4.12.0")
+    withr::local_pdf(tempfile(fileext = ".pdf"))
+    root <- local_runner_output()
+    shiny::testServer(.runner_shiny_server(root, 10, 0), {
+        session$setInputs(instruction_files = c("SiteA", "SiteB"), simulations = "treatment",
+            outputs = "dave_lai", column_mode = "common", yaxis = "auto",
+            facet = "instruction_file", colour = "simulation")
+        expect_identical(selected_runs()$instruction_file, "SiteA")
+        expect_equal(nrow(plot()$data), 2L)
+        session$setInputs(instruction_files = "SiteB")
+        expect_equal(nrow(selected_runs()), 0L)
+        expect_error(plot(), "at least one job", class = "shiny.silent.error")
+        session$setInputs(simulations = c("treatment", "baseline"))
+        expect_identical(selected_runs()$simulation, "baseline")
+        expect_equal(nrow(plot()$data), 2L)
+    })
 })
 
 test_that("runner code includes necessary job filters and non-default plot settings", {

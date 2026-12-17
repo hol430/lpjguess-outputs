@@ -52,6 +52,9 @@ a supplied simulation table retains its explicit set of jobs. Unchanged
 snapshots reuse cached data. Changing plot controls does not reread files.
 Requires optional packages \pkg{lpjguessRunner}, \pkg{shiny}, and
 \pkg{plotly} (version 4.12.0 or newer).
+
+Changing an output replaces it in the plot. Use \strong{Add output} to
+compare multiple outputs.
 }
 \examples{
 \dontrun{

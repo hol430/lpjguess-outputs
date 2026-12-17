@@ -19,9 +19,8 @@
         if (is.na(value)) "unset" else paste0("value_",
             paste(format(charToRaw(enc2utf8(value))), collapse = ""))
     }, character(1), USE.NAMES = FALSE)
-    list(values = values, choices = c("All values" = "all",
-        stats::setNames(tokens,
-            ifelse(is.na(values), "Not overridden", values))))
+    list(values = values, choices = stats::setNames(tokens,
+        ifelse(is.na(values), "Not overridden", values)))
 }
 
 .runner_plot_code <- function(runs, outputs, options, stale_threshold_secs,
@@ -68,6 +67,7 @@
     path <- if (is.character(x)) x else if (is.list(x) && !is.data.frame(x)) x$output_directory else ""
     if (is.null(path)) path <- ""
     shiny::fluidPage(
+        .selection_assets(),
         .dave_plotly_style(),
         shiny::titlePanel("Runner output explorer"),
         shiny::sidebarLayout(
@@ -75,15 +75,11 @@
                 shiny::textInput("source_path", "Runner output directory", value = path),
                 shiny::actionButton("open_source", "Open directory"),
                 shiny::helpText("Use a directory on the machine running R that contains the runner index and successfully completed simulations."),
-                shiny::selectizeInput("instruction_files", "Instruction files",
-                    choices = character(), multiple = TRUE),
-                shiny::selectizeInput("simulations", "Simulations",
-                    choices = character(), multiple = TRUE),
-                shiny::selectizeInput("filter_parameters", "Filter by parameters",
-                    choices = character(), multiple = TRUE),
+                .selection_input("instruction_files", "Instruction files", "instruction file"),
+                .selection_input("simulations", "Simulations", "simulation"),
+                .selection_input("filter_parameters", "Filter by parameters", "parameter"),
                 shiny::uiOutput("parameter_filters"),
-                shiny::selectizeInput("outputs", "Outputs shared by selected jobs",
-                    choices = character(), multiple = TRUE),
+                .comparison_input("outputs", "Outputs shared by selected jobs", "output"),
                 shiny::actionButton("refresh", "Refresh files"),
                 shiny::hr(),
                 shiny::h4("Plot options"),
@@ -91,11 +87,9 @@
                     choices = c("Common columns (all if none shared)" = "common",
                                 "All columns" = "all", "Choose columns" = "selected")),
                 shiny::conditionalPanel("input.column_mode == 'selected'",
-                    shiny::selectizeInput("columns", "Choose data columns",
-                        choices = character(), multiple = TRUE)),
-                shiny::selectizeInput("facet", "Facet by", dimensions,
-                    selected = c("instruction_file", "output", "column"), multiple = TRUE,
-                    options = list(items = as.list(c("instruction_file", "output", "column")))),
+                    .selection_input("columns", "Choose data columns", "column")),
+                .selection_input("facet", "Facet by", "facet", dimensions,
+                    selected = c("instruction_file", "output", "column")),
                 shiny::selectInput("colour", "Colour by", dimensions, selected = "simulation"),
                 shiny::selectInput("yaxis", "Y-axis scales",
                     choices = c("Automatic (plot_runner default)" = "auto",
@@ -157,12 +151,12 @@
             runs <- catalog()
             instructions <- unique(runs$instruction_file)
             simulations <- unique(runs$simulation)
-            parameters <- attr(runs, "runner_parameter_names")
-            shiny::updateSelectizeInput(session, "instruction_files", choices = instructions,
+            parameters <- as.character(attr(runs, "runner_parameter_names"))
+            shiny::updateSelectInput(session, "instruction_files", choices = instructions,
                 selected = .dave_keep_selection(shiny::isolate(input$instruction_files), instructions, instructions))
-            shiny::updateSelectizeInput(session, "simulations", choices = simulations,
+            shiny::updateSelectInput(session, "simulations", choices = simulations,
                 selected = .dave_keep_selection(shiny::isolate(input$simulations), simulations, simulations))
-            shiny::updateSelectizeInput(session, "filter_parameters", choices = parameters,
+            shiny::updateSelectInput(session, "filter_parameters", choices = parameters,
                 selected = intersect(shiny::isolate(input$filter_parameters), parameters))
         }, ignoreNULL = FALSE)
 
@@ -172,19 +166,17 @@
             shiny::tagList(lapply(parameters, function(parameter) {
                 choices <- .runner_filter_choices(runs, parameter)$choices
                 id <- .runner_filter_id(parameter)
-                selected <- .dave_keep_selection(shiny::isolate(input[[id]]),
-                    unname(choices), "all")
-                shiny::selectizeInput(id, paste(parameter, "values"), choices,
-                    selected = selected, multiple = TRUE)
+                .selection_input(id, paste(parameter, "values"), "value", choices,
+                    selected = shiny::isolate(input[[id]]), empty = "All values included")
             }))
         })
         parameter_filter <- shiny::reactive({
             filters <- list()
             for (parameter in intersect(input$filter_parameters, attr(catalog(), "runner_parameter_names"))) {
                 selected <- input[[.runner_filter_id(parameter)]]
-                if (!length(selected) || "all" %in% selected) next
+                if (!length(selected)) next
                 choices <- .runner_filter_choices(catalog(), parameter)
-                indices <- match(selected, unname(choices$choices[-1L]))
+                indices <- match(selected, unname(choices$choices))
                 shiny::validate(shiny::need(!anyNA(indices), "Refresh the selected parameter values."))
                 filters[[parameter]] <- choices$values[indices]
             }
@@ -214,7 +206,7 @@
         shiny::observeEvent(output_choices(), {
             choices <- output_choices()
             default <- if ("dave_lai" %in% choices) "dave_lai" else utils::head(choices, 1L)
-            shiny::updateSelectizeInput(session, "outputs", choices = .dave_output_choices(choices),
+            shiny::updateSelectInput(session, "outputs", choices = .dave_output_choices(choices),
                 selected = .dave_keep_selection(shiny::isolate(input$outputs), choices, default))
         }, ignoreNULL = FALSE)
         selection <- shiny::reactive({
@@ -246,14 +238,14 @@
             if (length(common)) common else column_choices()
         })
         shiny::observeEvent(column_choices(), {
-            shiny::updateSelectizeInput(session, "columns", choices = column_choices(),
+            shiny::updateSelectInput(session, "columns", choices = column_choices(),
                 selected = .dave_keep_selection(shiny::isolate(input$columns), column_choices(), default_columns()))
         })
         dimensions <- shiny::reactive(.runner_dimensions(data()))
         shiny::observeEvent(dimensions(), {
             choices <- dimensions()
             named <- .runner_dimension_labels(choices)
-            shiny::updateSelectizeInput(session, "facet", choices = named,
+            shiny::updateSelectInput(session, "facet", choices = named,
                 selected = .dave_keep_selection(shiny::isolate(input$facet), choices,
                     c("instruction_file", "output", "column")))
             shiny::updateSelectInput(session, "colour", choices = named,
@@ -361,6 +353,9 @@
 #'   snapshots reuse cached data. Changing plot controls does not reread files.
 #'   Requires optional packages \pkg{lpjguessRunner}, \pkg{shiny}, and
 #'   \pkg{plotly} (version 4.12.0 or newer).
+#'
+#'   Changing an output replaces it in the plot. Use **Add output** to
+#'   compare multiple outputs.
 #' @return A `shiny.appobj`; print it to launch the explorer.
 #' @seealso [read_runner()], [plot_runner()], [runner_parameters()]
 #' @examples

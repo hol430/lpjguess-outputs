@@ -88,6 +88,56 @@
     if (length(keep)) keep else default
 }
 
+# A single-choice search field stages one item. Only the ordered list below
+# it is bound to Shiny, so browsing choices never triggers a data read.
+.selection_input <- function(id, label, item, choices = character(),
+                             selected = character(), empty = NULL) {
+    labels <- names(choices)
+    if (is.null(labels)) labels <- choices
+    selected <- intersect(selected, unname(choices))
+    shiny::div(id = id, class = "form-group shiny-input-container lpj-selection lpj-staged",
+        role = "group", `aria-labelledby` = paste0(id, "-label"),
+        shiny::div(class = "lpj-heading",
+            shiny::tags$label(id = paste0(id, "-label"), `for` = paste0(id, "-selectized"),
+                              class = "control-label", label),
+            shiny::tags$button(type = "button", class = "btn btn-link lpj-clear",
+                               hidden = NA, "Clear all")),
+        shiny::div(class = "lpj-entry",
+            shiny::div(class = "lpj-choice",
+                shiny::tags$select(autocomplete = "off",
+                    lapply(seq_along(choices), function(i) {
+                        shiny::tags$option(value = choices[[i]], labels[[i]])
+                    }))),
+            shiny::tags$button(type = "button", class = "btn btn-default lpj-add",
+                               disabled = NA, paste("Add", item))),
+        shiny::tags$ul(class = "lpj-selected", `aria-live` = "polite",
+            lapply(selected, function(value) {
+                shiny::tags$li(`data-value` = value, labels[match(value, choices)])
+            })),
+        if (!is.null(empty)) shiny::tags$small(class = "lpj-empty", empty))
+}
+
+# Sites and outputs always need at least one selection. Each dropdown
+# edits its own value, while the group supplies a single vector to Shiny.
+.comparison_input <- function(id, label, item) {
+    shiny::div(id = id, class = "form-group shiny-input-container lpj-selection lpj-comparison",
+        role = "group", `aria-labelledby` = paste0(id, "-label"), `data-item` = item,
+        shiny::tags$label(id = paste0(id, "-label"), `for` = paste0(id, "-selectized"),
+                          class = "control-label", label),
+        shiny::div(class = "lpj-rows",
+            shiny::div(class = "lpj-entry",
+                shiny::div(class = "lpj-choice", shiny::tags$select(autocomplete = "off")),
+                shiny::tags$button(type = "button", class = "btn btn-default lpj-remove",
+                    `aria-label` = paste("Remove", item), hidden = NA, "\u00d7"))),
+        shiny::tags$button(type = "button", class = "btn btn-default lpj-add",
+                           disabled = NA, paste("Add", item)))
+}
+
+.selection_assets <- function() {
+    htmltools::htmlDependency("lpj-selection", "1.1.0", package = "lpjguessOutput",
+        src = "selection", script = "selection.js", stylesheet = "selection.css")
+}
+
 # Retain warnings alongside the result so they can be shown in the app.
 .dave_capture <- function(expr) {
     warnings <- character()
@@ -396,6 +446,7 @@
                     Source = "repo", Patch = "patch", Stand = "stand",
                     PFT = "pft", Individual = "indiv", `Soil layer` = "layer")
     shiny::fluidPage(
+        .selection_assets(),
         .dave_plotly_style(),
         shiny::titlePanel("DAVE output explorer"),
         shiny::sidebarLayout(
@@ -403,16 +454,11 @@
                 shiny::h4("Sources"),
                 shiny::textAreaInput("source_paths", "Repository directories",
                     placeholder = "Paste one directory per line", rows = 3),
-                shiny::actionButton("add_sources", "Add sources"),
+                shiny::actionButton("add_sources", "Open directories"),
                 shiny::helpText("Use paths on the machine running R. Each repository must contain benchmarks/ozflux/settings.ins."),
-                shiny::selectizeInput("sources", "Selected sources", choices = repos,
-                    selected = unname(repos), multiple = TRUE,
-                    # Override browser-restored selections before Shiny binds inputs.
-                    options = list(items = as.list(unname(repos)))),
-                shiny::selectizeInput("sites", "Sites shared by all sources",
-                    choices = character(), multiple = TRUE),
-                shiny::selectizeInput("outputs", "Outputs shared by all sites and sources",
-                    choices = character(), multiple = TRUE),
+                .selection_input("sources", "Selected sources", "source", repos, unname(repos)),
+                .comparison_input("sites", "Sites shared by all sources", "site"),
+                .comparison_input("outputs", "Outputs shared by all sites and sources", "output"),
                 shiny::actionButton("refresh", "Refresh files"),
                 shiny::hr(),
                 shiny::h4("Plot options"),
@@ -420,12 +466,10 @@
                     choices = c("Common columns (all if none shared)" = "common",
                                 "All columns" = "all", "Choose columns" = "selected")),
                 shiny::conditionalPanel("input.column_mode == 'selected'",
-                    shiny::selectizeInput("columns", "Choose data columns",
-                        choices = character(), multiple = TRUE)),
+                    .selection_input("columns", "Choose data columns", "column")),
                 shiny::helpText("Common columns are shared by every selected file. Choose columns to compare particular variables from different outputs."),
-                shiny::selectizeInput("facet", "Facet by", dimensions,
-                    selected = if (length(repos) > 1L) c("repo", "site", "output") else c("site", "output"),
-                    multiple = TRUE),
+                .selection_input("facet", "Facet by", "facet", dimensions,
+                    selected = c(if (length(repos) > 1L) "repo", "site", "output")),
                 shiny::selectInput("colour", "Colour by", dimensions, selected = "column"),
                 shiny::selectInput("yaxis", "Y-axis scales",
                     choices = c("Automatic (plot_dave default)" = "auto",
@@ -478,8 +522,7 @@
             combined <- .dave_sources(c(sources(), added$value))
             selected <- union(input$sources, unname(added$value))
             sources(combined)
-            shiny::updateSelectizeInput(session, "sources", choices = combined,
-                                        selected = selected)
+            shiny::updateSelectInput(session, "sources", choices = combined, selected = selected)
             shiny::updateTextAreaInput(session, "source_paths", value = "")
         })
 
@@ -497,8 +540,10 @@
         })
 
         shiny::observeEvent(site_choices(), {
-            shiny::updateSelectizeInput(session, "sites", choices = site_choices(),
-                selected = .dave_keep_selection(shiny::isolate(input$sites), site_choices()))
+            choices <- site_choices()
+            default <- if ("CumberlandPlain" %in% choices) "CumberlandPlain" else utils::head(choices, 1L)
+            shiny::updateSelectInput(session, "sites", choices = choices,
+                selected = .dave_keep_selection(shiny::isolate(input$sites), choices, default))
         }, ignoreNULL = FALSE)
 
         output_choices <- shiny::reactive({
@@ -508,7 +553,7 @@
         shiny::observeEvent(output_choices(), {
             choices <- output_choices()
             default <- if ("dave_lai" %in% choices) "dave_lai" else utils::head(choices, 1L)
-            shiny::updateSelectizeInput(session, "outputs", choices = .dave_output_choices(choices),
+            shiny::updateSelectInput(session, "outputs", choices = .dave_output_choices(choices),
                 selected = .dave_keep_selection(shiny::isolate(input$outputs), choices, default))
         }, ignoreNULL = FALSE)
 
@@ -557,7 +602,7 @@
         })
         shiny::observeEvent(column_choices(), {
             choices <- column_choices()
-            shiny::updateSelectizeInput(session, "columns", choices = choices,
+            shiny::updateSelectInput(session, "columns", choices = choices,
                 selected = .dave_keep_selection(shiny::isolate(input$columns), choices, default_columns()))
         })
 
@@ -572,7 +617,7 @@
                         repo = "Source", patch = "Patch", stand = "Stand", pft = "PFT",
                         indiv = "Individual", layer = "Soil layer")
             named <- stats::setNames(choices, unname(labels[choices]))
-            shiny::updateSelectizeInput(session, "facet", choices = named,
+            shiny::updateSelectInput(session, "facet", choices = named,
                 selected = .dave_keep_selection(shiny::isolate(input$facet), choices,
                     c(if (length(selected_repos()) > 1L) "repo", "site", "output")))
             shiny::updateSelectInput(session, "colour", choices = named,
@@ -712,6 +757,11 @@
 #'   Directory paths refer to the machine running R. No simulation files are
 #'   modified. Data is read only for selected outputs; plot control changes
 #'   reuse the loaded data.
+#'
+#'   The initial site is CumberlandPlain if shared by all selected sources,
+#'   otherwise the first shared site alphabetically. Changing a site or output
+#'   replaces it in the plot. Use **Add site** or **Add output** to compare
+#'   multiple selections.
 #'
 #'   The app uses [plotly::ggplotly()] for hover details, zoom, pan, and legend
 #'   toggling. The underlying plot, PNG/PDF downloads, and generated R code use

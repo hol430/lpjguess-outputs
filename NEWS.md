@@ -1,5 +1,11 @@
 # Unreleased
 
+- Both Shiny explorers now use searchable single-choice dropdowns. Change
+  sites and outputs directly or add a row to compare several at once.
+- `dave_shiny()` now starts with CumberlandPlain when available.
+- Fixed runner filtering when a simulation is available for only some of the
+  selected instruction files.
+
 # lpjguessOutput 1.2.0 (2026-12-16)
 
 - Improved performance of plotting large datasets, especially in shiny/plotly

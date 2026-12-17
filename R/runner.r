@@ -34,16 +34,20 @@
         labels[labels %in% ambiguous], " [", runs$base_ins[labels %in% ambiguous], "]")
     attr(runs, "runner_parameter_names") <- unique(c(attr(x, "runner_parameter_names"),
         .runner_factor_table(runs)$parameter))
+    # The two selectors are independent. A known instruction file can have
+    # no jobs for the selected simulations, especially in a partial catalog.
+    keep <- rep(TRUE, nrow(runs))
     if (!is.null(simulations)) {
         .runner_check_choices(simulations, unique(runs$simulation), "simulations")
-        runs <- runs[runs$simulation %in% simulations, , drop = FALSE]
+        keep <- runs$simulation %in% simulations
     }
     if (!is.null(instruction_files)) {
         .runner_check_choices(instruction_files,
             unique(c(runs$instruction_file, runs$base_ins)), "instruction_files")
-        runs <- runs[runs$instruction_file %in% instruction_files |
-                         runs$base_ins %in% instruction_files, , drop = FALSE]
+        keep <- keep & (runs$instruction_file %in% instruction_files |
+                        runs$base_ins %in% instruction_files)
     }
+    runs <- runs[keep, , drop = FALSE]
     if (!is.null(parameters)) {
         if (!is.list(parameters) || is.null(names(parameters)) ||
             anyNA(names(parameters)) || any(!nzchar(names(parameters))) ||
