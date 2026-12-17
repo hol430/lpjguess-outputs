@@ -1,10 +1,13 @@
 # Unreleased
 
+# lpjguessOutput 1.2.1 (2026-12-17)
+
 - Both Shiny explorers now use searchable single-choice dropdowns. Change
   sites and outputs directly or add a row to compare several at once.
 - `dave_shiny()` now starts with CumberlandPlain when available.
 - Fixed runner filtering when a simulation is available for only some of the
   selected instruction files.
+- Added static documentation site
 
 # lpjguessOutput 1.2.0 (2026-12-16)
 
