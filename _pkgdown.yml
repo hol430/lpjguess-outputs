@@ -2,8 +2,11 @@ url: https://hol430.github.io/lpjguess-outputs/
 
 template:
   bootstrap: 5
+  light-switch: true
   bslib:
-    primary: "#146454"
+    primary: "#12634f"
+    navbar-light-bg: "#e6f3ec"
+    navbar-dark-bg: "#14382f"
 
 articles:
   - title: Guides
