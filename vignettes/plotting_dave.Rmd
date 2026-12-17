@@ -11,9 +11,15 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 ```
 
-`plot_dave()` makes quick time series plots from **OzFlux site-level simulations run in the LPJ-GUESS DAVE repository**. It expects output files under `benchmarks/ozflux/<site>/out/` in that repository. It is a convenience function for that layout, rather than a general plotter for every LPJ-GUESS output file.
+`plot_dave()` makes quick time series plots from OzFlux site-level simulations
+run in the LPJ-GUESS DAVE repository. It expects output files under
+`benchmarks/ozflux/<site>/out/` in that repository. It is a convenience function
+for that layout, rather than a general plotter for every LPJ-GUESS output file.
 
-This guide starts with a single output, then compares sites and outputs, changes faceting and colour, and finally reads the underlying data for a custom plot. The examples need your own completed DAVE run; set `repo` and the site names below before running them.
+This guide starts with a single output, then compares sites and outputs, changes
+faceting and colour, and finally reads the underlying data for a custom plot.
+The examples need your own completed DAVE run; set `repo` and the site names
+below before running them.
 
 To explore these plotting controls interactively, see the
 [Shiny explorer guide](shiny_explorer.html).
@@ -29,7 +35,11 @@ site <- "CumberlandPlain"
 sites <- c("CumberlandPlain", "Warra")
 ```
 
-For example, the LAI output for `site` should be at `file.path(repo, "benchmarks", "ozflux", site, "out", "dave_lai.out")`. Pass the file stem, `"dave_lai"`, as the output name. The run must have enabled and produced each output you request. The reader currently expects these conventional filenames.
+For example, the LAI output for `site` should be at
+`file.path(repo, "benchmarks", "ozflux", site, "out", "dave_lai.out")`. Pass the
+file stem, `"dave_lai"`, as the output name. The run must have enabled and
+produced each output you request. The reader currently expects these
+conventional filenames.
 
 ## Start with a time series
 
@@ -37,13 +47,16 @@ For example, the LAI output for `site` should be at `file.path(repo, "benchmarks
 plot_dave(repo, "dave_lai", site)
 ```
 
-The default plot colours lines by data column and facets by site and output. In a PFT-style file, columns such as `MRS` and `total` become separate lines. To focus on one column, use its name as it appears in the `.out` file:
+The default plot colours lines by data column and facets by site and output. In
+a PFT-style file, columns such as `MRS` and `total` become separate lines. To
+focus on one column, use its name as it appears in the `.out` file:
 
 ```{r choose-column}
 plot_dave(repo, "dave_lai", site, columns = "MRS")
 ```
 
-`plot_dave()` returns a ggplot object, so you can add ordinary ggplot layers and themes:
+`plot_dave()` returns a ggplot object, so you can add ordinary ggplot layers and
+themes:
 
 ```{r customize-plot}
 plot_dave(repo, "dave_lai", site, columns = "MRS") +
@@ -52,32 +65,43 @@ plot_dave(repo, "dave_lai", site, columns = "MRS") +
 
 ## Compare sites and outputs
 
-Give `sites` a vector to make a panel for each site. When comparing values across panels, a shared y-axis makes the magnitudes easier to judge:
+Give `sites` a vector to make a panel for each site. When comparing values
+across panels, a shared y-axis makes the magnitudes easier to judge:
 
 ```{r compare-sites}
 plot_dave(repo, "dave_lai", sites,
           columns = "MRS", common_yaxis = TRUE)
 ```
 
-You can also request several outputs. Here, LAI and net primary productivity have different units, so each output gets its own y-axis scale. The output labels include units when the registry knows them:
+You can also request several outputs. Here, LAI and net primary productivity
+have different units, so each output gets its own y-axis scale. The output
+labels include units when the registry knows them:
 
 ```{r compare-outputs}
 plot_dave(repo, c("dave_lai", "dave_pft_npp"), site,
           columns = "MRS", common_yaxis = FALSE)
 ```
 
-`MRS` has different units in these two outputs, so its shared colour label has no unit; the output panel labels carry the units instead.
+`MRS` has different units in these two outputs, so its shared colour label has
+no unit; the output panel labels carry the units instead.
 
-With `columns = NULL`, `plot_dave()` selects column names shared by every requested output and reports an error if there are none. `MRS` is present in both files above. You can pass `columns` explicitly to select names even when they occur in different outputs; only the matching columns are plotted.
+With `columns = NULL`, `plot_dave()` selects column names shared by every
+requested output and reports an error if there are none. `MRS` is present in
+both files above. You can pass `columns` explicitly to select names even when
+they occur in different outputs; only the matching columns are plotted.
 
 ## Choose the panels and colours
 
 See [Understanding output dimensions](output_dimensions.html) for the shared
 explanation of measured columns, model identifiers, facets, and colours.
 
-`facet` accepts one or more dimensions; `colour` accepts one. Available choices are `"column"`, `"site"`, `"output"`, `"patch"`, `"stand"`, `"pft"`, `"indiv"`, and `"layer"`. Use dimensions that exist in the files you selected. `"column"` means a data column in the original output file.
+`facet` accepts one or more dimensions; `colour` accepts one. Available choices
+are `"column"`, `"site"`, `"output"`, `"patch"`, `"stand"`, `"pft"`, `"indiv"`,
+and `"layer"`. Use dimensions that exist in the files you selected. `"column"`
+means a data column in the original output file.
 
-For example, put each LAI column (ie each PFT) in its own panel and compare sites by colour:
+For example, put each LAI column (ie each PFT) in its own panel and compare
+sites by colour:
 
 ```{r facet-column-colour-site}
 plot_dave(repo, "dave_lai", sites,
@@ -93,7 +117,9 @@ plot_dave(repo, "dave_lai", sites,
 
 ## Plot a layered soil output
 
-`dave_soil_state.out` has one row per soil layer, patch, and day, with columns such as `wmass`, `imass`, and `psi_mpa`. For two water-mass quantities with the same units, a panel per layer is useful:
+`dave_soil_state.out` has one row per soil layer, patch, and day, with columns
+such as `wmass`, `imass`, and `psi_mpa`. For two water-mass quantities with the
+same units, a panel per layer is useful:
 
 ```{r soil-layer-panels}
 plot_dave(repo, "dave_soil_state", site,
@@ -101,7 +127,12 @@ plot_dave(repo, "dave_soil_state", site,
           facet = "layer", colour = "column", common_yaxis = TRUE)
 ```
 
-Recent `dave_soil_state` files include `depth_top` and `depth_bottom` in millimetres. When the bounds are consistent across the plotted data, the layer strips and colour legend show ranges such as `Layer 1 (0-10 cm)`. Older files, or plots combining conflicting layer depths, use layer numbers. Other outputs without depth information, such as `dave_soil_psi_layer`, also use layer numbers.
+Recent `dave_soil_state` files include `depth_top` and `depth_bottom` in
+millimetres. When the bounds are consistent across the plotted data, the layer
+strips and colour legend show ranges such as `Layer 1 (0-10 cm)`. Older files,
+or plots combining conflicting layer depths, use layer numbers. Other outputs
+without depth information, such as `dave_soil_psi_layer`, also use layer
+numbers.
 
 To compare layers in the same panel, colour by layer instead:
 
@@ -112,7 +143,9 @@ plot_dave(repo, "dave_soil_state", site,
 
 ## Read the data for a custom plot
 
-`plot_dave()` generates basic time series plots. For more complicated aggregation and plotting, call `read_dave()` with the same repository, output, and site arguments:
+`plot_dave()` generates basic time series plots. For more complicated
+aggregation and plotting, call `read_dave()` with the same repository, output,
+and site arguments:
 
 ```{r read-data}
 soil <- read_dave(repo, "dave_soil_state", site)
@@ -122,9 +155,15 @@ unique(soil$variable)
 head(soil[soil$variable == "psi_mpa", ])
 ```
 
-`read_dave()` returns a `data.table` in long form: `variable` holds the original data-column name and `value` holds its numeric value. `Date`, `repo`, `site`, and `output` identify the source. Dimensions present in the file, such as `stand`, `patch`, and `layer`, remain columns. You can pass vectors of repositories, outputs, or sites to combine their data. See `?read_dave` for the function reference.
+`read_dave()` returns a `data.table` in long form: `variable` holds the original
+data-column name and `value` holds its numeric value. `Date`, `repo`, `site`,
+and `output` identify the source. Dimensions present in the file, such as
+`stand`, `patch`, and `layer`, remain columns. You can pass vectors of
+repositories, outputs, or sites to combine their data. See `?read_dave` for the
+function reference.
 
-Here is a depth-by-time plot for one stand and patch over the first 90 days. It uses the actual bounds of each layer, which a line plot cannot show:
+Here is a depth-by-time plot for one stand and patch over the first 90 days. It
+uses the actual bounds of each layer, which a line plot cannot show:
 
 ```{r custom-depth-plot}
 psi <- soil[soil$variable == "psi_mpa", ]
@@ -142,4 +181,6 @@ ggplot(psi, aes(xmin = as.Date(Date), xmax = as.Date(Date) + 1,
   theme_bw()
 ```
 
-This same approach works when you need to aggregate patches, join outputs, use a different geometry, or choose labels and scales that depend on your scientific question.
+This same approach works when you need to aggregate patches, join outputs, use a
+different geometry, or choose labels and scales that depend on your scientific
+question.

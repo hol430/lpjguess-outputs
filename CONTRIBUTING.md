@@ -108,9 +108,3 @@ empty release section fails the release job before publishing.
 Only tag pushes upload the site. Once the GitHub release succeeds, the Pages
 job deploys that tag's site to the same URL, replacing the previous version.
 Both publishing jobs use the workflow's `GITHUB_TOKEN` without extra secrets.
-
-Before the first deployment, select **GitHub Actions** as the source under
-**Settings → Pages → Build and deployment**. If the `github-pages` environment
-restricts deployments, allow release tags under **Settings → Environments →
-github-pages → Deployment branches and tags** (for example, a tag rule of
-`*.*.*`).
